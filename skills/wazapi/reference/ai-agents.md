@@ -44,6 +44,7 @@ _No arguments._
 - Requires `settings.general`. Returns configuration and authentication state, never credential values. Listing runs no queries and triggers no automatic actions.
 - Check `method` and `parameters[].source`: GET sends arguments in the URL; POST sends JSON and can change the external system. Omitted `source` or `argument` uses call arguments; `contact_uuid` and `last_paid_store_order_uuid` use conversation context resolved by the server.
 - `last_paid_store_order_uuid` identifies the most recently paid order for the same contact in the same company, with status `pago` or `entregue` and a `paidAt` value. Checkout orders also require `paymentStatus` to be `paid`. Queries can use this context after payment.
+- `webchat_sub` is the `sub` of the verified website chat visitor, read by the server from the live verified chat session. A query using it must be GET and cannot also use `contact_uuid` or `last_paid_store_order_uuid`; it runs only in Website Chat conversations with verified identity and fails before HTTP everywhere else. The endpoint must return only that user's data.
 
 #### `create_company_query`
 
@@ -74,7 +75,7 @@ Create a configurable company query, inactive by default. Use only a fixed HTTPS
 | `parameters[].required` | boolean | yes | — |
 | `parameters[].enum` | string[] | no | — |
 | `parameters[].maxLength` | integer | no | range 1–120 |
-| `parameters[].source` | `argument` \| `contact_uuid` \| `last_paid_store_order_uuid` | no | — |
+| `parameters[].source` | `argument` \| `contact_uuid` \| `last_paid_store_order_uuid` \| `webchat_sub` | no | — |
 
 **Side effects.**
 - Saves configuration and writes an audit entry. Queries start inactive by default; creation does not execute the HTTP request.
@@ -82,6 +83,7 @@ Create a configurable company query, inactive by default. Use only a fixed HTTPS
 - Requires `settings.general` and explicit sensitive scope `ai_agents:write`. Use a fixed HTTPS endpoint and an encrypted authentication header or credentials from a source in the same company and on the same host. Credential values are never returned.
 - `method` defaults to GET; POST sends a JSON object and can change external records when executed. Omitted `parameters[].source` or `argument` accepts conversation arguments; `contact_uuid` and `last_paid_store_order_uuid` are filled by the server and cannot be sent in `args`.
 - For post-payment operations, `last_paid_store_order_uuid` uses the latest paid order for the contact in the same company. Execution requires contact context and, when the parameter is required, an eligible order. Missing context or a required order fails before HTTP. Agent calls require the query to be active and allowed for that agent.
+- `webchat_sub` is the `sub` of the verified website chat visitor, read by the server from the live verified chat session. A query using it must be GET and cannot also use `contact_uuid` or `last_paid_store_order_uuid`; it runs only in Website Chat conversations with verified identity and fails before HTTP everywhere else. The endpoint must return only that user's data.
 
 ```json
 {
@@ -132,15 +134,16 @@ Patch a company query. Omitted fields and credential values are preserved; array
 | `parameters[].required` | boolean | yes | — |
 | `parameters[].enum` | string[] | no | — |
 | `parameters[].maxLength` | integer | no | range 1–120 |
-| `parameters[].source` | `argument` \| `contact_uuid` \| `last_paid_store_order_uuid` | no | — |
+| `parameters[].source` | `argument` \| `contact_uuid` \| `last_paid_store_order_uuid` \| `webchat_sub` | no | — |
 
 **Side effects.**
 - Saves configuration and writes an audit entry. Active query changes apply on the next permitted agent call, including ongoing conversations.
 - Supplied arrays replace existing ones. When sending `parameters`, include every parameter to keep.
 
 - Requires `settings.general` and explicit `ai_agents:write`. Omitted fields and credential values are preserved; credential values are never returned. Updating does not execute the query.
-- GET sends arguments in the URL; POST sends JSON and can change external records when called. `parameters[].source` accepts `argument`, `contact_uuid` or `last_paid_store_order_uuid`. Omitting `source` keeps the parameter as an argument, not protected context.
+- GET sends arguments in the URL; POST sends JSON and can change external records when called. `parameters[].source` accepts `argument`, `contact_uuid`, `last_paid_store_order_uuid` or `webchat_sub`. Omitting `source` keeps the parameter as an argument, not protected context.
 - `contact_uuid` and `last_paid_store_order_uuid` are resolved by the server for the contact and company of the conversation. Never substitute a model-suggested order UUID for the latest paid order.
+- `webchat_sub` is the `sub` of the verified website chat visitor, read by the server from the live verified chat session. A query using it must be GET and cannot also use `contact_uuid` or `last_paid_store_order_uuid`; it runs only in Website Chat conversations with verified identity and fails before HTTP everywhere else. The endpoint must return only that user's data.
 
 ```json
 {
@@ -196,13 +199,14 @@ Perform one configured HTTPS GET or POST with the configured header and supplied
 | `queryUuid` | uuid | yes | — |
 | `args` | object | yes | — |
 | `contactUuid` | uuid | no | — |
+| `webchatSub` | string | no | length 1–255 |
 
 **Side effects.**
 - Executes the configured HTTP request even when the query is inactive. POST can create or change external records; this is a real request.
 - Audits status, duration, size and error code, without arguments or response text. Uses no AI.
 
 - Requires `settings.general` and explicit `ai_agents:write`. Returns status, duration and up to 1500 response characters, never credential values.
-- Send `contactUuid` from the active company for parameters with `source` set to `contact_uuid` or `last_paid_store_order_uuid`. The server resolves the contact and their latest paid order in that company. `args` accepts only parameters with `source` set to `argument` or omitted. Context parameters in `args` cause rejection.
+- Send `contactUuid` from the active company for parameters with `source` set to `contact_uuid` or `last_paid_store_order_uuid`. The server resolves the contact and their latest paid order in that company. `args` accepts only parameters with `source` set to `argument` or omitted. Context parameters in `args` cause rejection. For `webchat_sub`, send `webchatSub` with the test user's `sub`.
 - Missing contact context or a paid order required by the configuration fails before HTTP. Check the method before testing a post-payment operation: a real POST can repeat external effects.
 
 ```json
